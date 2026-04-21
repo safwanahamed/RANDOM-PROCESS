@@ -1,0 +1,1440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Stochastic Lab — Random Process Visualization</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=JetBrains+Mono:wght@300;400;500;600&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0b0d0f;
+    --surface: #111416;
+    --surface2: #161a1e;
+    --border: rgba(255,255,255,0.07);
+    --border2: rgba(255,255,255,0.13);
+    --text: #e8eaf0;
+    --muted: #5a6070;
+    --muted2: #8a90a0;
+    --accent: #e8ff47;
+    --accent2: #47ffe0;
+    --accent3: #ff6b6b;
+    --accent4: #c47bff;
+    --bebas: 'Bebas Neue', sans-serif;
+    --mono: 'JetBrains Mono', monospace;
+    --serif: 'Instrument Serif', serif;
+  }
+
+  html, body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 13px;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ─── GRID NOISE OVERLAY ─── */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(255,255,255,.015) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,.015) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* ─── LAYOUT ─── */
+  .app {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    grid-template-rows: auto 1fr;
+    grid-template-columns: 260px 1fr;
+    min-height: 100vh;
+  }
+
+  /* ─── TOPBAR ─── */
+  .topbar {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 32px;
+    height: 64px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(11,13,15,0.9);
+    backdrop-filter: blur(12px);
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+
+  .logo {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+
+  .logo-word {
+    font-family: var(--bebas);
+    font-size: 28px;
+    letter-spacing: .04em;
+    color: var(--accent);
+    line-height: 1;
+  }
+
+  .logo-sub {
+    font-size: 10px;
+    color: var(--muted);
+    letter-spacing: .2em;
+    text-transform: uppercase;
+  }
+
+  .topbar-right {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+  }
+
+  .status-dot {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 10px;
+    color: var(--muted2);
+    letter-spacing: .1em;
+  }
+
+  .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent2);
+    animation: pulse 2s ease-in-out infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: .3; }
+  }
+
+  .clock {
+    font-size: 11px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: .05em;
+  }
+
+  /* ─── SIDEBAR ─── */
+  .sidebar {
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    padding: 28px 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    overflow-y: auto;
+  }
+
+  .sidebar-section {
+    padding: 4px 24px 10px;
+    font-size: 9px;
+    color: var(--muted);
+    letter-spacing: .25em;
+    text-transform: uppercase;
+    margin-top: 12px;
+  }
+
+  .nav-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 11px 24px;
+    cursor: pointer;
+    border-left: 2px solid transparent;
+    transition: all .15s;
+    color: var(--muted2);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .nav-item::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--accent);
+    opacity: 0;
+    transition: opacity .15s;
+  }
+
+  .nav-item:hover { color: var(--text); }
+  .nav-item:hover::before { opacity: .04; }
+  .nav-item.active { border-left-color: var(--accent); color: var(--text); }
+  .nav-item.active::before { opacity: .06; }
+
+  .nav-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 6px;
+    background: var(--surface2);
+    border: 1px solid var(--border2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: all .15s;
+    position: relative;
+    z-index: 1;
+  }
+
+  .nav-item.active .nav-icon {
+    background: var(--accent);
+    border-color: var(--accent);
+  }
+
+  .nav-icon svg { width: 14px; height: 14px; }
+  .nav-item:not(.active) .nav-icon svg { stroke: var(--muted2); }
+  .nav-item.active .nav-icon svg { stroke: var(--bg); }
+
+  .nav-label {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    position: relative;
+    z-index: 1;
+  }
+
+  .nav-name {
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: .03em;
+  }
+
+  .nav-desc {
+    font-size: 9px;
+    color: var(--muted);
+    letter-spacing: .08em;
+  }
+
+  .nav-item.active .nav-desc { color: var(--muted2); }
+
+  /* ─── MINI SPARKLINE in sidebar ─── */
+  .sidebar-preview {
+    margin: 16px 24px;
+    height: 56px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+    position: relative;
+  }
+
+  .sidebar-preview canvas { display: block; }
+
+  .preview-label {
+    position: absolute;
+    bottom: 6px;
+    left: 8px;
+    font-size: 8px;
+    color: var(--muted);
+    letter-spacing: .1em;
+  }
+
+  /* ─── MAIN CONTENT ─── */
+  .main {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* ─── MODULE HEADER ─── */
+  .module-header {
+    padding: 24px 32px 20px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+  }
+
+  .module-title-block {}
+
+  .module-tag {
+    font-size: 9px;
+    color: var(--accent);
+    letter-spacing: .25em;
+    text-transform: uppercase;
+    margin-bottom: 4px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .module-tag::before {
+    content: '';
+    display: inline-block;
+    width: 16px;
+    height: 1px;
+    background: var(--accent);
+  }
+
+  .module-title {
+    font-family: var(--bebas);
+    font-size: 38px;
+    letter-spacing: .03em;
+    color: var(--text);
+    line-height: 1;
+  }
+
+  .module-badge {
+    font-size: 10px;
+    padding: 5px 12px;
+    border: 1px solid var(--border2);
+    border-radius: 2px;
+    color: var(--muted2);
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    background: var(--surface);
+  }
+
+  /* ─── CONTENT AREA ─── */
+  .content {
+    flex: 1;
+    padding: 24px 32px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    overflow-y: auto;
+  }
+
+  /* ─── CONTROLS ─── */
+  .ctrl-row {
+    display: flex;
+    gap: 16px;
+    align-items: flex-end;
+    flex-wrap: wrap;
+  }
+
+  .ctrl-group {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .ctrl-label {
+    font-size: 9px;
+    color: var(--muted);
+    letter-spacing: .18em;
+    text-transform: uppercase;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 140px;
+  }
+
+  .ctrl-val {
+    font-size: 11px;
+    color: var(--accent);
+    font-weight: 500;
+  }
+
+  select {
+    background: var(--surface2);
+    border: 1px solid var(--border2);
+    color: var(--text);
+    border-radius: 4px;
+    font-family: var(--mono);
+    font-size: 12px;
+    padding: 8px 32px 8px 12px;
+    outline: none;
+    cursor: pointer;
+    -webkit-appearance: none;
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg width='10' height='6' viewBox='0 0 10 6' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%235a6070' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 10px center;
+    transition: border-color .15s;
+  }
+
+  select:focus, select:hover { border-color: var(--accent); }
+
+  input[type=range] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 160px;
+    height: 3px;
+    background: var(--border2);
+    border-radius: 2px;
+    outline: none;
+    cursor: pointer;
+  }
+
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--text);
+    cursor: pointer;
+    border: 2px solid var(--bg);
+    transition: background .15s, transform .1s;
+  }
+
+  input[type=range]:hover::-webkit-slider-thumb {
+    background: var(--accent);
+    transform: scale(1.1);
+  }
+
+  /* ─── STAT CARDS ─── */
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+  }
+
+  .stat-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 14px 16px;
+    position: relative;
+    overflow: hidden;
+    transition: border-color .2s;
+  }
+
+  .stat-card::after {
+    content: '';
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: var(--accent);
+    transform: scaleX(0);
+    transition: transform .3s ease;
+    transform-origin: left;
+  }
+
+  .stat-card.updated::after { transform: scaleX(1); }
+
+  .stat-label {
+    font-size: 9px;
+    color: var(--muted);
+    letter-spacing: .2em;
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+
+  .stat-value {
+    font-family: var(--bebas);
+    font-size: 30px;
+    color: var(--text);
+    letter-spacing: .02em;
+    line-height: 1;
+  }
+
+  .stat-unit {
+    font-size: 10px;
+    color: var(--muted);
+    margin-top: 3px;
+    letter-spacing: .1em;
+  }
+
+  /* ─── CHART PANEL ─── */
+  .chart-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+
+  .chart-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .chart-toolbar-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .chart-indicator {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+    animation: pulse 2.5s ease-in-out infinite;
+  }
+
+  .chart-name {
+    font-size: 10px;
+    color: var(--muted2);
+    letter-spacing: .12em;
+    text-transform: uppercase;
+  }
+
+  .chart-meta {
+    font-size: 9px;
+    color: var(--muted);
+    letter-spacing: .08em;
+  }
+
+  .chart-body {
+    padding: 16px;
+    position: relative;
+  }
+
+  canvas { display: block; }
+
+  /* ─── BUTTONS ─── */
+  .btn-row {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+  }
+
+  .btn {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    padding: 8px 16px;
+    border-radius: 4px;
+    cursor: pointer;
+    border: 1px solid var(--border2);
+    background: transparent;
+    color: var(--muted2);
+    transition: all .15s;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .btn:hover { border-color: var(--text); color: var(--text); }
+
+  .btn-primary {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .btn-primary:hover {
+    background: var(--accent);
+    color: var(--bg);
+  }
+
+  .btn svg { width: 12px; height: 12px; stroke: currentColor; }
+
+  /* ─── WALK METADATA ─── */
+  .walk-stats {
+    display: flex;
+    gap: 24px;
+    flex-wrap: wrap;
+  }
+
+  .walk-stat {
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: .05em;
+  }
+
+  .walk-stat span {
+    color: var(--text);
+    font-weight: 500;
+  }
+
+  /* ─── MARKOV STATES ─── */
+  .state-sequence {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    padding: 4px 0;
+  }
+
+  .state-chip {
+    font-size: 10px;
+    padding: 4px 10px;
+    border-radius: 3px;
+    font-weight: 500;
+    letter-spacing: .06em;
+    transition: all .1s;
+    border: 1px solid;
+  }
+
+  .chip-sunny {
+    background: rgba(232,255,71,.08);
+    border-color: rgba(232,255,71,.3);
+    color: var(--accent);
+  }
+
+  .chip-rainy {
+    background: rgba(71,255,224,.08);
+    border-color: rgba(71,255,224,.3);
+    color: var(--accent2);
+  }
+
+  /* ─── TRANSITION MATRIX DISPLAY ─── */
+  .matrix-display {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 14px 16px;
+    font-size: 11px;
+    display: inline-flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .matrix-title {
+    font-size: 9px;
+    color: var(--muted);
+    letter-spacing: .2em;
+    text-transform: uppercase;
+    margin-bottom: 4px;
+  }
+
+  .matrix-row {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+  }
+
+  .matrix-cell {
+    width: 48px;
+    text-align: center;
+    font-size: 12px;
+    color: var(--accent);
+    font-weight: 500;
+  }
+
+  .matrix-from {
+    width: 40px;
+    color: var(--muted);
+    font-size: 10px;
+  }
+
+  /* ─── HIDDEN ─── */
+  .hidden { display: none !important; }
+
+  /* ─── SECTION REVEAL ─── */
+  .section {
+    animation: fadeUp .25s ease both;
+  }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* ─── AXIS TICKS custom drawn ─── */
+  .axis-x {
+    display: flex;
+    justify-content: space-between;
+    padding: 4px 0 0;
+    margin-top: 2px;
+  }
+
+  .axis-tick {
+    font-size: 9px;
+    color: var(--muted);
+    letter-spacing: .05em;
+  }
+
+  /* ─── SCROLLBAR ─── */
+  ::-webkit-scrollbar { width: 4px; height: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 2px; }
+
+  /* ─── TWO-COL layout for distributions ─── */
+  .two-col {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+  }
+
+  @media (max-width: 900px) {
+    .app { grid-template-columns: 1fr; }
+    .sidebar { display: none; }
+    .two-col { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+
+  <!-- TOPBAR -->
+  <header class="topbar">
+    <div class="logo">
+      <span class="logo-word">Stochastic</span>
+      <span class="logo-word" style="color:var(--text)">Lab</span>
+      <span class="logo-sub">· random process explorer</span>
+    </div>
+    <div class="topbar-right">
+      <div class="status-dot">
+        <span class="dot"></span>
+        <span>LIVE SAMPLING</span>
+      </div>
+      <div class="clock" id="clock">--:--:--</div>
+    </div>
+  </header>
+
+  <!-- SIDEBAR -->
+  <nav class="sidebar">
+    <div class="sidebar-section">Modules</div>
+
+    <div class="nav-item active" onclick="switchModule('dist')">
+      <div class="nav-icon">
+        <svg viewBox="0 0 16 16" fill="none" stroke-width="1.5" stroke-linecap="round">
+          <rect x="1" y="9" width="2.5" height="6" rx=".5"/>
+          <rect x="5" y="5" width="2.5" height="10" rx=".5"/>
+          <rect x="9" y="2" width="2.5" height="13" rx=".5"/>
+          <rect x="13" y="7" width="2.5" height="8" rx=".5"/>
+        </svg>
+      </div>
+      <div class="nav-label">
+        <span class="nav-name">Distributions</span>
+        <span class="nav-desc">Normal · Binomial · Uniform</span>
+      </div>
+    </div>
+
+    <div class="nav-item" onclick="switchModule('walk')">
+      <div class="nav-icon">
+        <svg viewBox="0 0 16 16" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="1,12 4,7 7,10 10,4 13,8 15,5"/>
+        </svg>
+      </div>
+      <div class="nav-label">
+        <span class="nav-name">Random Walk</span>
+        <span class="nav-desc">2D symmetric path</span>
+      </div>
+    </div>
+
+    <div class="nav-item" onclick="switchModule('poi')">
+      <div class="nav-icon">
+        <svg viewBox="0 0 16 16" fill="none" stroke-width="1.5" stroke-linecap="round">
+          <circle cx="8" cy="8" r="6"/>
+          <line x1="8" y1="4" x2="8" y2="12"/>
+          <line x1="4" y1="8" x2="12" y2="8"/>
+          <line x1="5.5" y1="5.5" x2="10.5" y2="10.5"/>
+          <line x1="10.5" y1="5.5" x2="5.5" y2="10.5"/>
+        </svg>
+      </div>
+      <div class="nav-label">
+        <span class="nav-name">Poisson Process</span>
+        <span class="nav-desc">Event arrival simulation</span>
+      </div>
+    </div>
+
+    <div class="nav-item" onclick="switchModule('mark')">
+      <div class="nav-icon">
+        <svg viewBox="0 0 16 16" fill="none" stroke-width="1.5" stroke-linecap="round">
+          <circle cx="4" cy="8" r="2.5"/>
+          <circle cx="12" cy="4" r="2.5"/>
+          <circle cx="12" cy="12" r="2.5"/>
+          <line x1="6.5" y1="7" x2="9.5" y2="5"/>
+          <line x1="6.5" y1="9" x2="9.5" y2="11"/>
+        </svg>
+      </div>
+      <div class="nav-label">
+        <span class="nav-name">Markov Chain</span>
+        <span class="nav-desc">State transition model</span>
+      </div>
+    </div>
+
+    <div class="sidebar-section" style="margin-top:24px">Live Preview</div>
+    <div class="sidebar-preview">
+      <canvas id="previewCanvas" width="212" height="56"></canvas>
+      <div class="preview-label" id="previewLabel">DIST / NORMAL</div>
+    </div>
+
+    <div style="margin-top:auto;padding:16px 24px;border-top:1px solid var(--border);">
+      <div style="font-size:9px;color:var(--muted);letter-spacing:.12em;line-height:1.7">
+        N = 1000 samples<br>
+        Real-time rendering<br>
+        Canvas-based charts
+      </div>
+    </div>
+  </nav>
+
+  <!-- MAIN -->
+  <main class="main">
+
+    <!-- MODULE HEADER -->
+    <div class="module-header">
+      <div class="module-title-block">
+        <div class="module-tag" id="modTag">Probability</div>
+        <div class="module-title" id="modTitle">Distributions</div>
+      </div>
+      <div class="module-badge" id="modBadge">NORMAL DIST</div>
+    </div>
+
+    <!-- CONTENT -->
+    <div class="content">
+
+      <!-- ══ DISTRIBUTIONS ══ -->
+      <div id="sec-dist" class="section">
+        <div class="ctrl-row" style="margin-bottom:18px">
+          <div class="ctrl-group">
+            <div class="ctrl-label">Distribution</div>
+            <select id="dtype" onchange="switchDist()">
+              <option value="normal">Normal</option>
+              <option value="binomial">Binomial</option>
+              <option value="uniform">Uniform</option>
+            </select>
+          </div>
+
+          <div id="ctrl-normal" class="ctrl-row" style="gap:20px">
+            <div class="ctrl-group">
+              <div class="ctrl-label">Mean (μ) <span class="ctrl-val" id="muV">0</span></div>
+              <input type="range" id="mu" min="-10" max="10" value="0" step="1"
+                oninput="document.getElementById('muV').textContent=this.value;redrawDist()">
+            </div>
+            <div class="ctrl-group">
+              <div class="ctrl-label">Std dev (σ) <span class="ctrl-val" id="sigV">2</span></div>
+              <input type="range" id="sig" min="1" max="10" value="2" step="1"
+                oninput="document.getElementById('sigV').textContent=this.value;redrawDist()">
+            </div>
+          </div>
+
+          <div id="ctrl-binom" class="ctrl-row hidden" style="gap:20px">
+            <div class="ctrl-group">
+              <div class="ctrl-label">Trials (n) <span class="ctrl-val" id="nV">10</span></div>
+              <input type="range" id="nt" min="1" max="50" value="10" step="1"
+                oninput="document.getElementById('nV').textContent=this.value;redrawDist()">
+            </div>
+            <div class="ctrl-group">
+              <div class="ctrl-label">P(success) <span class="ctrl-val" id="pV">0.50</span></div>
+              <input type="range" id="pp" min="0" max="1" value="0.5" step="0.01"
+                oninput="document.getElementById('pV').textContent=(+this.value).toFixed(2);redrawDist()">
+            </div>
+          </div>
+
+          <div id="ctrl-unif" class="ctrl-row hidden" style="gap:20px">
+            <div class="ctrl-group">
+              <div class="ctrl-label">Lower (a) <span class="ctrl-val" id="aV">0</span></div>
+              <input type="range" id="aa" min="0" max="50" value="0" step="1"
+                oninput="document.getElementById('aV').textContent=this.value;redrawDist()">
+            </div>
+            <div class="ctrl-group">
+              <div class="ctrl-label">Upper (b) <span class="ctrl-val" id="bV">50</span></div>
+              <input type="range" id="bb" min="1" max="100" value="50" step="1"
+                oninput="document.getElementById('bV').textContent=this.value;redrawDist()">
+            </div>
+          </div>
+        </div>
+
+        <div class="stats-grid" style="margin-bottom:18px">
+          <div class="stat-card" id="sc1">
+            <div class="stat-label">Mean</div>
+            <div class="stat-value" id="dMean">—</div>
+            <div class="stat-unit">sample average</div>
+          </div>
+          <div class="stat-card" id="sc2">
+            <div class="stat-label">Variance</div>
+            <div class="stat-value" id="dVar">—</div>
+            <div class="stat-unit">σ²</div>
+          </div>
+          <div class="stat-card" id="sc3">
+            <div class="stat-label">Std Dev</div>
+            <div class="stat-value" id="dStd">—</div>
+            <div class="stat-unit">σ</div>
+          </div>
+        </div>
+
+        <div class="chart-panel">
+          <div class="chart-toolbar">
+            <div class="chart-toolbar-left">
+              <span class="chart-indicator"></span>
+              <span class="chart-name">Frequency histogram</span>
+            </div>
+            <span class="chart-meta" id="distRange">n = 1000 · bins = 30</span>
+          </div>
+          <div class="chart-body">
+            <canvas id="distCanvas" height="200"></canvas>
+            <div class="axis-x" id="distAxisX"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══ RANDOM WALK ══ -->
+      <div id="sec-walk" class="section hidden">
+        <div class="ctrl-row" style="margin-bottom:18px">
+          <div class="ctrl-group">
+            <div class="ctrl-label">Steps <span class="ctrl-val" id="stV">100</span></div>
+            <input type="range" id="st" min="10" max="500" value="100" step="10"
+              oninput="document.getElementById('stV').textContent=this.value;redrawWalk()">
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-primary" onclick="redrawWalk()">
+              <svg viewBox="0 0 12 12" fill="none" stroke-width="1.5" stroke-linecap="round">
+                <path d="M10 6A4 4 0 1 1 6 2"/>
+                <polyline points="10,2 10,6 6,6"/>
+              </svg>
+              Resample
+            </button>
+            <button class="btn" onclick="saveWalk()">
+              <svg viewBox="0 0 12 12" fill="none" stroke-width="1.5" stroke-linecap="round">
+                <path d="M2 2h6l2 2v6H2V2z"/>
+                <rect x="4" y="7" width="4" height="3"/>
+              </svg>
+              Save
+            </button>
+          </div>
+        </div>
+
+        <div class="walk-stats" id="walkMeta" style="margin-bottom:18px"></div>
+
+        <div class="chart-panel">
+          <div class="chart-toolbar">
+            <div class="chart-toolbar-left">
+              <span class="chart-indicator" style="background:var(--accent2)"></span>
+              <span class="chart-name">2D Path — start <span style="color:var(--accent2)">●</span> · end <span style="color:var(--accent3)">●</span></span>
+            </div>
+            <span class="chart-meta" id="walkMeta2"></span>
+          </div>
+          <div class="chart-body">
+            <canvas id="walkCanvas" height="300"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══ POISSON ══ -->
+      <div id="sec-poi" class="section hidden">
+        <div class="ctrl-row" style="margin-bottom:18px">
+          <div class="ctrl-group">
+            <div class="ctrl-label">Lambda (λ) <span class="ctrl-val" id="lamV">5</span></div>
+            <input type="range" id="lam" min="1" max="20" value="5" step="1"
+              oninput="document.getElementById('lamV').textContent=this.value;redrawPoi()">
+          </div>
+          <div class="ctrl-group">
+            <div class="ctrl-label">Sample size <span class="ctrl-val" id="pnV">100</span></div>
+            <input type="range" id="pn" min="20" max="500" value="100" step="10"
+              oninput="document.getElementById('pnV').textContent=this.value;redrawPoi()">
+          </div>
+        </div>
+
+        <div class="stats-grid" style="margin-bottom:18px">
+          <div class="stat-card">
+            <div class="stat-label">Expected (λ)</div>
+            <div class="stat-value" id="pLam" style="color:var(--accent)">5</div>
+            <div class="stat-unit">parameter</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Sample Mean</div>
+            <div class="stat-value" id="pMean">—</div>
+            <div class="stat-unit">x̄</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Max Events</div>
+            <div class="stat-value" id="pMax" style="color:var(--accent3)">—</div>
+            <div class="stat-unit">in interval</div>
+          </div>
+        </div>
+
+        <div class="two-col">
+          <div class="chart-panel">
+            <div class="chart-toolbar">
+              <div class="chart-toolbar-left">
+                <span class="chart-indicator" style="background:var(--accent4)"></span>
+                <span class="chart-name">Event count series</span>
+              </div>
+            </div>
+            <div class="chart-body">
+              <canvas id="poiLine" height="160"></canvas>
+            </div>
+          </div>
+          <div class="chart-panel">
+            <div class="chart-toolbar">
+              <div class="chart-toolbar-left">
+                <span class="chart-indicator" style="background:var(--accent4)"></span>
+                <span class="chart-name">Frequency distribution</span>
+              </div>
+            </div>
+            <div class="chart-body">
+              <canvas id="poiBar" height="160"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══ MARKOV ══ -->
+      <div id="sec-mark" class="section hidden">
+        <div class="ctrl-row" style="margin-bottom:18px">
+          <div class="ctrl-group">
+            <div class="ctrl-label">Sequence length</div>
+            <select id="mlen" onchange="redrawMark()">
+              <option value="20">20 steps</option>
+              <option value="40">40 steps</option>
+              <option value="60">60 steps</option>
+              <option value="100">100 steps</option>
+            </select>
+          </div>
+          <div class="ctrl-group">
+            <div class="ctrl-label">P(☀→☂) <span class="ctrl-val" id="srV">0.20</span></div>
+            <input type="range" id="sr" min="0" max="1" value="0.2" step="0.05"
+              oninput="document.getElementById('srV').textContent=(+this.value).toFixed(2);updateMatrix();redrawMark()">
+          </div>
+          <div class="ctrl-group">
+            <div class="ctrl-label">P(☂→☀) <span class="ctrl-val" id="rsV">0.40</span></div>
+            <input type="range" id="rs" min="0" max="1" value="0.4" step="0.05"
+              oninput="document.getElementById('rsV').textContent=(+this.value).toFixed(2);updateMatrix();redrawMark()">
+          </div>
+        </div>
+
+        <div style="display:flex;gap:16px;margin-bottom:18px;flex-wrap:wrap">
+          <div class="stats-grid" style="flex:1;min-width:300px">
+            <div class="stat-card">
+              <div class="stat-label">Sunny Days</div>
+              <div class="stat-value" id="mSun" style="color:var(--accent)">—</div>
+              <div class="stat-unit">count</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Rainy Days</div>
+              <div class="stat-value" id="mRain" style="color:var(--accent2)">—</div>
+              <div class="stat-unit">count</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Longest Run</div>
+              <div class="stat-value" id="mRun" style="color:var(--accent3)">—</div>
+              <div class="stat-unit">consecutive</div>
+            </div>
+          </div>
+          <div class="matrix-display">
+            <div class="matrix-title">Transition matrix</div>
+            <div class="matrix-row">
+              <div class="matrix-from"></div>
+              <div class="matrix-cell" style="color:var(--accent)">Sunny</div>
+              <div class="matrix-cell" style="color:var(--accent2)">Rainy</div>
+            </div>
+            <div class="matrix-row">
+              <div class="matrix-from" style="color:var(--accent)">Sunny →</div>
+              <div class="matrix-cell" id="m00">0.80</div>
+              <div class="matrix-cell" id="m01">0.20</div>
+            </div>
+            <div class="matrix-row">
+              <div class="matrix-from" style="color:var(--accent2)">Rainy →</div>
+              <div class="matrix-cell" id="m10">0.40</div>
+              <div class="matrix-cell" id="m11">0.60</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="chart-panel" style="margin-bottom:16px">
+          <div class="chart-toolbar">
+            <div class="chart-toolbar-left">
+              <span class="chart-indicator" style="background:var(--accent)"></span>
+              <span class="chart-name">State timeline</span>
+            </div>
+            <span class="chart-meta">Sunny = 1 · Rainy = 0</span>
+          </div>
+          <div class="chart-body">
+            <canvas id="markChart" height="80"></canvas>
+          </div>
+        </div>
+
+        <div class="chart-panel">
+          <div class="chart-toolbar">
+            <div class="chart-toolbar-left">
+              <span class="chart-indicator" style="background:var(--accent2)"></span>
+              <span class="chart-name">State sequence</span>
+            </div>
+            <span class="chart-meta" id="markCount"></span>
+          </div>
+          <div class="chart-body">
+            <div class="state-sequence" id="stateSeq"></div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+</div>
+
+<script>
+// ── UTILITIES ────────────────────────────────────────────────
+function rNorm(mu, s) {
+  let u = 0, v = 0;
+  while (!u) u = Math.random();
+  while (!v) v = Math.random();
+  return mu + s * Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+}
+function rBinom(n, p) { let s = 0; for (let i = 0; i < n; i++) if (Math.random() < p) s++; return s; }
+function rPoisson(l) { let L = Math.exp(-l), k = 0, p = 1; do { k++; p *= Math.random(); } while (p > L); return k - 1; }
+
+function histBins(data, bins) {
+  const mn = Math.min(...data), mx = Math.max(...data), w = (mx - mn) / bins;
+  const c = new Array(bins).fill(0);
+  data.forEach(v => { let b = Math.min(Math.floor((v - mn) / w), bins - 1); c[b]++; });
+  return { counts: c, min: mn, max: mx, binWidth: w };
+}
+
+// ── CANVAS HELPERS ───────────────────────────────────────────
+function resizeCanvas(cvs) {
+  const W = cvs.parentElement.clientWidth - 32;
+  cvs.width = W;
+  return { ctx: cvs.getContext('2d'), W, H: cvs.height };
+}
+
+function drawHistogram(canvasId, data, color, bins = 30) {
+  const cvs = document.getElementById(canvasId);
+  const { ctx, W, H } = resizeCanvas(cvs);
+  ctx.clearRect(0, 0, W, H);
+  const { counts, min, max } = histBins(data, bins);
+  const maxC = Math.max(...counts);
+  const bw = W / bins;
+  const PAD = 6;
+
+  counts.forEach((c, i) => {
+    const bh = (c / maxC) * (H - PAD * 2);
+    const x = i * bw;
+    const y = H - PAD - bh;
+
+    // bar fill
+    ctx.fillStyle = color + '18';
+    ctx.fillRect(x + 1, y, bw - 2, bh);
+
+    // bar top line
+    ctx.fillStyle = color;
+    ctx.fillRect(x + 1, y, bw - 2, 2);
+  });
+
+  // baseline
+  ctx.fillStyle = 'rgba(255,255,255,0.08)';
+  ctx.fillRect(0, H - PAD - 1, W, 1);
+
+  return { min, max };
+}
+
+function drawLineChart(canvasId, data, color, filled = true) {
+  const cvs = document.getElementById(canvasId);
+  const { ctx, W, H } = resizeCanvas(cvs);
+  ctx.clearRect(0, 0, W, H);
+  const mn = Math.min(...data), mx = Math.max(...data), range = mx - mn || 1;
+  const PAD = 8;
+  const toX = i => (i / (data.length - 1)) * (W - PAD * 2) + PAD;
+  const toY = v => H - PAD - ((v - mn) / range) * (H - PAD * 2);
+
+  if (filled) {
+    ctx.beginPath();
+    ctx.moveTo(toX(0), H - PAD);
+    data.forEach((v, i) => ctx.lineTo(toX(i), toY(v)));
+    ctx.lineTo(toX(data.length - 1), H - PAD);
+    ctx.closePath();
+    ctx.fillStyle = color + '15';
+    ctx.fill();
+  }
+
+  ctx.beginPath();
+  data.forEach((v, i) => i === 0 ? ctx.moveTo(toX(i), toY(v)) : ctx.lineTo(toX(i), toY(v)));
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.5;
+  ctx.lineJoin = 'round';
+  ctx.stroke();
+
+  // dots for small datasets
+  if (data.length <= 60) {
+    data.forEach((v, i) => {
+      ctx.beginPath();
+      ctx.arc(toX(i), toY(v), 2.5, 0, 2 * Math.PI);
+      ctx.fillStyle = color;
+      ctx.fill();
+    });
+  }
+}
+
+function drawWalk(canvasId, x, y) {
+  const cvs = document.getElementById(canvasId);
+  const { ctx, W, H } = resizeCanvas(cvs);
+  ctx.clearRect(0, 0, W, H);
+  const PAD = 20;
+  const mnx = Math.min(...x), mxx = Math.max(...x), mny = Math.min(...y), mxy = Math.max(...y);
+  const rx = mxx - mnx || 1, ry = mxy - mny || 1;
+  const toSX = v => PAD + ((v - mnx) / rx) * (W - PAD * 2);
+  const toSY = v => PAD + ((v - mny) / ry) * (H - PAD * 2);
+
+  // grid lines
+  ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= 5; i++) {
+    const gx = PAD + (i / 5) * (W - PAD * 2);
+    const gy = PAD + (i / 5) * (H - PAD * 2);
+    ctx.beginPath(); ctx.moveTo(gx, PAD); ctx.lineTo(gx, H - PAD); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(PAD, gy); ctx.lineTo(W - PAD, gy); ctx.stroke();
+  }
+
+  // path with gradient color
+  const grad = ctx.createLinearGradient(0, 0, W, 0);
+  grad.addColorStop(0, '#47ffe0');
+  grad.addColorStop(0.5, '#e8ff47');
+  grad.addColorStop(1, '#ff6b6b');
+
+  ctx.beginPath();
+  x.forEach((xi, i) => i === 0 ? ctx.moveTo(toSX(xi), toSY(y[i])) : ctx.lineTo(toSX(xi), toSY(y[i])));
+  ctx.strokeStyle = grad;
+  ctx.lineWidth = 1.5;
+  ctx.lineJoin = 'round';
+  ctx.globalAlpha = 0.7;
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+
+  // start dot
+  ctx.beginPath();
+  ctx.arc(toSX(x[0]), toSY(y[0]), 5, 0, 2 * Math.PI);
+  ctx.fillStyle = '#47ffe0';
+  ctx.fill();
+
+  // end dot
+  ctx.beginPath();
+  ctx.arc(toSX(x[x.length - 1]), toSY(y[y.length - 1]), 5, 0, 2 * Math.PI);
+  ctx.fillStyle = '#ff6b6b';
+  ctx.fill();
+}
+
+function drawMarkovTimeline(canvasId, seq) {
+  const cvs = document.getElementById(canvasId);
+  const { ctx, W, H } = resizeCanvas(cvs);
+  ctx.clearRect(0, 0, W, H);
+  const n = seq.length;
+  const bw = W / n;
+
+  seq.forEach((v, i) => {
+    const col = v === 0 ? '#e8ff47' : '#47ffe0';
+    ctx.fillStyle = col + '20';
+    ctx.fillRect(i * bw, 0, bw - 1, H);
+    ctx.fillStyle = col;
+    ctx.fillRect(i * bw, v === 0 ? H / 3 : H * 2 / 3 - 3, bw - 1, 4);
+  });
+}
+
+// ── DISTRIBUTIONS ────────────────────────────────────────────
+let distData = [];
+
+function switchDist() {
+  const t = document.getElementById('dtype').value;
+  ['normal', 'binom', 'unif'].forEach(id =>
+    document.getElementById('ctrl-' + id).classList.toggle('hidden', id !== t));
+  document.getElementById('modBadge').textContent =
+    { normal: 'NORMAL DIST', binomial: 'BINOMIAL DIST', uniform: 'UNIFORM DIST' }[t] || t.toUpperCase();
+  redrawDist();
+}
+
+function flashCards() {
+  ['sc1','sc2','sc3'].forEach((id, i) => {
+    const el = document.getElementById(id);
+    el.classList.remove('updated');
+    setTimeout(() => el.classList.add('updated'), i * 60);
+  });
+}
+
+function redrawDist() {
+  const t = document.getElementById('dtype').value;
+  distData = [];
+  if (t === 'normal') {
+    const mu = +document.getElementById('mu').value, s = +document.getElementById('sig').value;
+    for (let i = 0; i < 1000; i++) distData.push(rNorm(mu, s));
+  } else if (t === 'binomial') {
+    const n = +document.getElementById('nt').value, p = +document.getElementById('pp').value;
+    for (let i = 0; i < 1000; i++) distData.push(rBinom(n, p));
+  } else {
+    const a = +document.getElementById('aa').value, b = +document.getElementById('bb').value;
+    for (let i = 0; i < 1000; i++) distData.push(a + Math.random() * (b - a));
+  }
+
+  const mean = distData.reduce((s, v) => s + v, 0) / 1000;
+  const vari = distData.reduce((s, v) => s + (v - mean) ** 2, 0) / 1000;
+  document.getElementById('dMean').textContent = mean.toFixed(2);
+  document.getElementById('dVar').textContent = vari.toFixed(2);
+  document.getElementById('dStd').textContent = Math.sqrt(vari).toFixed(2);
+
+  const { min, max } = drawHistogram('distCanvas', distData, '#e8ff47');
+  document.getElementById('distRange').textContent =
+    `range [${min.toFixed(1)}, ${max.toFixed(1)}] · n=1000`;
+
+  const ticks = document.getElementById('distAxisX');
+  const steps = 5;
+  ticks.innerHTML = Array.from({ length: steps + 1 }, (_, i) =>
+    `<span class="axis-tick">${(min + (max - min) * i / steps).toFixed(1)}</span>`
+  ).join('');
+
+  flashCards();
+  updatePreview();
+}
+
+// ── RANDOM WALK ──────────────────────────────────────────────
+function redrawWalk() {
+  const n = +document.getElementById('st').value;
+  let x = [0], y = [0];
+  for (let i = 1; i < n; i++) {
+    x.push(x[i - 1] + (Math.random() < .5 ? -1 : 1));
+    y.push(y[i - 1] + (Math.random() < .5 ? -1 : 1));
+  }
+  drawWalk('walkCanvas', x, y);
+  const ex = x[n - 1], ey = y[n - 1];
+  const dist = Math.sqrt(ex * ex + ey * ey).toFixed(2);
+  document.getElementById('walkMeta').innerHTML = `
+    <div class="walk-stat">End position: (<span>${ex}</span>, <span>${ey}</span>)</div>
+    <div class="walk-stat">Displacement: <span>${dist}</span></div>
+    <div class="walk-stat">X range: <span>[${Math.min(...x)}, ${Math.max(...x)}]</span></div>
+    <div class="walk-stat">Y range: <span>[${Math.min(...y)}, ${Math.max(...y)}]</span></div>
+  `;
+  document.getElementById('walkMeta2').textContent = `steps = ${n}`;
+  updatePreview();
+}
+
+function saveWalk() {
+  const steps = document.getElementById('st').value;
+  alert(`Saved → type: Random Walk · steps: ${steps}`);
+}
+
+// ── POISSON ──────────────────────────────────────────────────
+function redrawPoi() {
+  const l = +document.getElementById('lam').value;
+  const n = +document.getElementById('pn').value;
+  const data = Array.from({ length: n }, () => rPoisson(l));
+  const mean = (data.reduce((s, v) => s + v, 0) / n).toFixed(2);
+  const maxV = Math.max(...data);
+
+  document.getElementById('pLam').textContent = l;
+  document.getElementById('pMean').textContent = mean;
+  document.getElementById('pMax').textContent = maxV;
+
+  drawLineChart('poiLine', data, '#c47bff', true);
+  drawHistogram('poiBar', data, '#c47bff', Math.max(maxV, 1) + 1);
+  updatePreview();
+}
+
+// ── MARKOV ───────────────────────────────────────────────────
+function updateMatrix() {
+  const pSR = +document.getElementById('sr').value;
+  const pRS = +document.getElementById('rs').value;
+  document.getElementById('m00').textContent = (1 - pSR).toFixed(2);
+  document.getElementById('m01').textContent = pSR.toFixed(2);
+  document.getElementById('m10').textContent = pRS.toFixed(2);
+  document.getElementById('m11').textContent = (1 - pRS).toFixed(2);
+}
+
+function redrawMark() {
+  const n = +document.getElementById('mlen').value;
+  const pSR = +document.getElementById('sr').value;
+  const pRS = +document.getElementById('rs').value;
+  let cur = 0, seq = [];
+  for (let i = 0; i < n; i++) {
+    seq.push(cur);
+    cur = Math.random() < (cur === 0 ? 1 - pSR : pRS) ? 0 : 1;
+  }
+
+  const sun = seq.filter(v => v === 0).length;
+  const rain = seq.filter(v => v === 1).length;
+  let run = 1, maxRun = 1;
+  for (let i = 1; i < seq.length; i++) { run = seq[i] === seq[i - 1] ? run + 1 : 1; maxRun = Math.max(maxRun, run); }
+
+  document.getElementById('mSun').textContent = sun;
+  document.getElementById('mRain').textContent = rain;
+  document.getElementById('mRun').textContent = maxRun;
+  document.getElementById('markCount').textContent = `${sun} sunny · ${rain} rainy`;
+
+  drawMarkovTimeline('markChart', seq);
+
+  document.getElementById('stateSeq').innerHTML = seq.map(v =>
+    `<span class="state-chip ${v === 0 ? 'chip-sunny' : 'chip-rainy'}">${v === 0 ? 'Sunny' : 'Rainy'}</span>`
+  ).join('');
+
+  updatePreview();
+}
+
+// ── MODULE SWITCHER ──────────────────────────────────────────
+const MODULES = ['dist', 'walk', 'poi', 'mark'];
+const TAGS = { dist: 'Probability', walk: 'Stochastic', poi: 'Point Process', mark: 'Markov' };
+const TITLES = { dist: 'Distributions', walk: 'Random Walk', poi: 'Poisson', mark: 'Markov Chain' };
+
+function switchModule(m) {
+  MODULES.forEach((id, i) => {
+    document.getElementById('sec-' + id).classList.toggle('hidden', id !== m);
+    document.querySelectorAll('.nav-item')[i].classList.toggle('active', id === m);
+  });
+  document.getElementById('modTag').textContent = TAGS[m];
+  document.getElementById('modTitle').textContent = TITLES[m];
+  if (m === 'walk') redrawWalk();
+  if (m === 'poi') redrawPoi();
+  if (m === 'mark') { updateMatrix(); redrawMark(); }
+}
+
+// ── SIDEBAR PREVIEW ──────────────────────────────────────────
+function updatePreview() {
+  const cvs = document.getElementById('previewCanvas');
+  const ctx = cvs.getContext('2d');
+  const W = cvs.width, H = cvs.height;
+  ctx.clearRect(0, 0, W, H);
+
+  const active = document.querySelector('.nav-item.active');
+  const idx = [...document.querySelectorAll('.nav-item')].indexOf(active);
+  const colors = ['#e8ff47', '#47ffe0', '#c47bff', '#e8ff47'];
+  const col = colors[idx] || '#e8ff47';
+
+  let preview = [];
+  if (idx === 0 && distData.length) {
+    const { counts } = histBins(distData, 20);
+    const mx = Math.max(...counts);
+    counts.forEach((c, i) => {
+      ctx.fillStyle = col + '30';
+      ctx.fillRect(i * (W / 20), H - (c / mx) * H, W / 20 - 1, (c / mx) * H);
+      ctx.fillStyle = col;
+      ctx.fillRect(i * (W / 20), H - (c / mx) * H, W / 20 - 1, 2);
+    });
+  } else {
+    preview = Array.from({ length: 30 }, () => Math.random());
+    const mn = Math.min(...preview), mx = Math.max(...preview) - mn;
+    ctx.beginPath();
+    preview.forEach((v, i) => {
+      const px = (i / 29) * W, py = H - 4 - ((v - mn) / mx) * (H - 8);
+      i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+    });
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+
+  const labels = ['DIST / NORMAL', 'RANDOM WALK', 'POISSON', 'MARKOV CHAIN'];
+  document.getElementById('previewLabel').textContent = labels[idx] || '';
+}
+
+// ── CLOCK ────────────────────────────────────────────────────
+function updateClock() {
+  const now = new Date();
+  document.getElementById('clock').textContent =
+    [now.getHours(), now.getMinutes(), now.getSeconds()]
+      .map(n => String(n).padStart(2, '0')).join(':');
+}
+
+setInterval(updateClock, 1000);
+updateClock();
+
+// ── INIT ─────────────────────────────────────────────────────
+window.addEventListener('load', () => {
+  redrawDist();
+  setTimeout(redrawWalk, 80);
+  setTimeout(redrawPoi, 80);
+  setTimeout(redrawMark, 80);
+});
+
+window.addEventListener('resize', () => {
+  const active = [...document.querySelectorAll('.nav-item')].findIndex(el => el.classList.contains('active'));
+  if (active === 0) redrawDist();
+  if (active === 1) redrawWalk();
+  if (active === 2) redrawPoi();
+  if (active === 3) redrawMark();
+});
+</script>
+</body>
+</html>
